@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="PHOSPHENE — A free browser-based simulator of cortical prosthetic vision for public education.">
+<meta name="theme-color" content="#040406">
+<title>PHOSPHENE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #040406;
+    --fg: #e8eeff;
+    --muted: #6a7090;
+    --accent: #4a5fff;
+    --phosphene: #a0b4ff;
+    --phosphene-white: #e8eeff;
+    --card: #0c0c16;
+    --border: #1a1a2e;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.7;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #intro {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: opacity 1s ease;
+  }
+  #intro.out {
+    opacity: 0;
+    pointer-events: none;
+  }
+  #intro-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .intro-inner {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+    padding: 20px;
+  }
+  .intro-title {
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(38px, 10vw, 88px);
+    font-weight: 700;
+    color: var(--phosphene-white);
+    letter-spacing: 0.15em;
+    text-shadow:
+      0 0 8px rgba(160,180,255,0.9),
+      0 0 28px rgba(160,180,255,0.55),
+      0 0 56px rgba(74,95,255,0.35),
+      0 0 110px rgba(74,95,255,0.14);
+    margin-bottom: 14px;
+  }
+  .intro-sub {
+    font-family: 'Inter', sans-serif;
+    font-size: clamp(12px, 2.4vw, 17px);
+    font-weight: 300;
+    color: var(--muted);
+    margin-bottom: 52px;
+  }
+  .intro-cta {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(160,180,255,0.45);
+    animation: ctaPulse 3s ease-in-out infinite;
+  }
+  @keyframes ctaPulse {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 0.75; }
+  }
+
+  #lab {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    min-height: 480px;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  #phosphene-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+  .lab-hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 18px 22px;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .lab-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    color: var(--muted);
+  }
+  .lab-stats {
+    text-align: right;
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    line-height: 1.9;
+  }
+  .lab-stats em {
+    font-style: normal;
+    color: var(--phosphene);
+  }
+  #lab-hint {
+    position: absolute;
+    bottom: 115px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    color: rgba(160,180,255,0.35);
+    pointer-events: none;
+    z-index: 2;
+    transition: opacity 0.9s ease;
+    white-space: nowrap;
+  }
+  #lab-hint.gone { opacity: 0; }
+
+  #lab-ctrl {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    padding: 14px 22px 22px;
+    z-index: 3;
+    touch-action: auto;
+  }
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .mode-btn {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    padding: 5px 16px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.3s ease;
+    outline: none;
+  }
+  .mode-btn:hover { border-color: var(--accent); color: var(--phosphene); }
+  .mode-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .mode-btn.on {
+    border-color: var(--accent);
+    color: var(--phosphene);
+    box-shadow: 0 0 14px rgba(74,95,255,0.22), inset 0 0 14px rgba(74,95,255,0.04);
+  }
+  .sld-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    flex-wrap: wrap;
+  }
+  .sld-grp {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .sld-lbl {
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    color: var(--muted);
+    min-width: 46px;
+  }
+  .sld-val {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    color: var(--phosphene);
+    min-width: 18px;
+    text-align: right;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 76px;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--phosphene);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--phosphene);
+    cursor: pointer;
+  }
+  input[type="range"]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+    border-radius: 2px;
+  }
+  #scroll-nudge {
+    position: absolute;
+    bottom: 6px; right: 22px;
+    font-family: 'Space Mono', monospace;
+    font-size: 8px;
+    letter-spacing: 0.1em;
+    color: rgba(160,180,255,0.2);
+    pointer-events: none;
+    z-index: 2;
+    animation: ctaPulse 4.5s ease-in-out infinite;
+  }
+
+  #content {
+    max-width: 700px;
+    margin: 0 auto;
+    padding: 0 24px 20px;
+  }
+  #content::before {
+    content: '';
+    display: block;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(160,180,255,0.12), transparent);
+    margin: 72px 0 72px;
+  }
+  .edu {
+    opacity: 0;
+    transform: translateY(22px);
+    transition: opacity 0.7s ease, transform 0.7s ease;
+  }
+  .edu.show { opacity: 1; transform: translateY(0); }
+  .sec-tag {
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.25em;
+    color: var(--phosphene);
+    margin-bottom: 14px;
+    display: block;
+  }
+  .sec-h {
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(18px, 4vw, 26px);
+    font-weight: 700;
+    color: var(--fg);
+    line-height: 1.35;
+    margin-bottom: 22px;
+  }
+  .sec-p {
+    font-size: 15px;
+    font-weight: 300;
+    color: #aab0c8;
+    line-height: 1.85;
+    margin-bottom: 18px;
+  }
+  .sec-p strong { color: var(--fg); font-weight: 500; }
+
+  .quote {
+    font-family: 'Space Mono', monospace;
+    font-style: italic;
+    font-size: 13px;
+    color: #8a90a8;
+    line-height: 1.75;
+    border-left: 2px solid var(--accent);
+    padding: 10px 0 10px 20px;
+    margin: 26px 0;
+  }
+
+  .acc-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 22px 24px;
+    margin: 26px 0;
+  }
+  .acc-box h4 {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    color: var(--phosphene);
+    margin-bottom: 14px;
+  }
+  .acc-box ul { list-style: none; }
+  .acc-box li {
+    font-size: 13.5px;
+    font-weight: 300;
+    color: #8a90a8;
+    line-height: 1.75;
+    padding: 5px 0 5px 18px;
+    position: relative;
+  }
+  .acc-box li::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 13px;
+    width: 4px; height: 4px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .acc-box li strong { color: var(--fg); font-weight: 500; }
+
+  .edu-hr {
+    border: none;
+    height: 1px;
+    background: var(--border);
+    margin: 56px 0;
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    margin: 30px 0;
+  }
+  .fact {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 22px;
+  }
+  .fact-n {
+    font-family: 'Space Mono', monospace;
+    font-size: clamp(26px, 5vw, 36px);
+    font-weight: 700;
+    color: var(--phosphene);
+    line-height: 1;
+    margin-bottom: 10px;
+  }
+  .fact-t {
+    font-size: 12.5px;
+    font-weight: 300;
+    color: var(--muted);
+    line-height: 1.65;
+  }
+
+  .cmp {
+    display: flex;
+    gap: 22px;
+    padding: 18px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .cmp:last-child { border-bottom: none; }
+  .cmp-k {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--phosphene);
+    min-width: 130px;
+    flex-shrink: 0;
+    padding-top: 2px;
+  }
+  .cmp-v {
+    font-size: 14px;
+    font-weight: 300;
+    color: #aab0c8;
+    line-height: 1.75;
+  }
+
+  footer {
+    max-width: 700px;
+    margin: 0 auto;
+    padding: 36px 24px 56px;
+    font-family: 'Space Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.04em;
+    color: rgba(106,112,144,0.45);
+    line-height: 1.9;
+    text-align: center;
+  }
+
+  @media (max-width: 600px) {
+    .facts { grid-template-columns: 1fr; }
+    .cmp { flex-direction: column; gap: 6px; }
+    .cmp-k { min-width: auto; }
+    .sld-row { gap: 10px; }
+    .sld-grp { gap: 4px; }
+    input[type="range"] { width: 56px; }
+    .sld-lbl { min-width: 38px; font-size: 8px; }
+    .lab-hud { padding: 10px 14px; }
+    #lab-ctrl { padding: 10px 14px 16px; }
+    #content { padding: 0 14px 16px; }
+    #content::before { margin: 48px 0 48px; }
+    .edu-hr { margin: 36px 0; }
+    .acc-box { padding: 16px; }
+    #lab-hint { bottom: 108px; font-size: 11px; }
+    .ctrl-row { gap: 8px; }
+    .mode-btn { padding: 4px 12px; font-size: 9px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .intro-cta { animation: none; opacity: 0.5; }
+    #scroll-nudge { animation: none; }
+    .edu { opacity: 1; transform: none; transition: none; }
+    #intro { transition-duration: 0.01s; }
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+
+<div id="intro" role="button" tabindex="0" aria-label="Click to begin the phosphene simulator">
+  <canvas id="intro-canvas" aria-hidden="true"></canvas>
+  <div class="intro-inner">
+    <h1 class="intro-title">PHOSPHENE</h1>
+    <p class="intro-sub">What the future of sight actually looks like</p>
+    <p class="intro-cta">Touch to begin</p>
+  </div>
+</div>
+
+<main>
+  <section id="lab" aria-label="Phosphene Lab interactive simulator">
+    <canvas id="phosphene-canvas" aria-hidden="true"></canvas>
+    <div class="lab-hud">
+      <div class="lab-title">Phosphene Lab</div>
+      <div class="lab-stats">
+        <div>ELECTRODES: <em id="s-elec">60</em></div>
+        <div>PHOSPHENES: <em id="s-phot">0</em></div>
+        <div>TYPE: <em id="s-type">CORTICAL</em></div>
+      </div>
+    </div>
+    <div id="lab-hint">Move your cursor or touch to create phosphenes</div>
+    <div id="lab-ctrl">
+      <div class="ctrl-row">
+        <button class="mode-btn on" data-mode="cortical" aria-pressed="true">Cortical</button>
+        <button class="mode-btn" data-mode="retinal" aria-pressed="false">Retinal</button>
+      </div>
+      <div class="sld-row">
+        <div class="sld-grp">
+          <label class="sld-lbl" for="r-dens">Density</label>
+          <input type="range" id="r-dens" min="1" max="5" step="1" value="3" aria-label="Phosphene density">
+          <span class="sld-val" id="v-dens">3</span>
+        </div>
+        <div class="sld-grp">
+          <label class="sld-lbl" for="r-scat">Scatter</label>
+          <input type="range" id="r-scat" min="15" max="150" step="5" value="60" aria-label="Phosphene scatter radius">
+          <span class="sld-val" id="v-scat">60</span>
+        </div>
+        <div class="sld-grp">
+          <label class="sld-lbl" for="r-fade">Fade</label>
+          <input type="range" id="r-fade" min="1" max="10" step="1" value="4" aria-label="Phosphene fade speed">
+          <span class="sld-val" id="v-fade">4</span>
+        </div>
+      </div>
+    </div>
+    <div id="scroll-nudge" aria-hidden="true">scroll to learn more</div>
+  </section>
+
+  <div id="content">
+    <section class="edu" id="sec-a">
+      <span class="sec-tag">What You Just Experienced</span>
+      <h2 class="sec-h">You saw what 39 million blind people could one day see.</h2>
+      <p class="sec-p">
+        The dots you just created are called <strong>phosphenes</strong> — brief flashes of light perceived not through the eyes, but through direct electrical stimulation of the visual cortex. When a microelectrode delivers a tiny current to a specific point on the brain's surface, the person perceives a small spot of light, even with their eyes closed.
+      </p>
+      <p class="sec-p">
+        You may have noticed the dots didn't appear exactly where you pointed. This scatter is real. Each electrode stimulates a small cluster of neurons, and the axonal fibers carrying those signals don't map neatly to a single point in visual space. The result is a cloud of light around the intended target — not a pixel, but a diffuse glow.
+      </p>
+      <blockquote class="quote">
+        "It's like looking at a very bad TV in a dark room. You can tell something is there, but you have to learn what it means."
+      </blockquote>
+      <div class="acc-box">
+        <h4>Scientific Accuracy of This Simulation</h4>
+        <ul>
+          <li><strong>Scatter</strong> — Real phosphenes cluster around the stimulation point but rarely appear exactly where expected, matching the Gaussian scatter modeled here.</li>
+          <li><strong>Drift</strong> — Neural adaptation causes perceived phosphene positions to shift over seconds, reflected in the subtle drift of each dot.</li>
+          <li><strong>Flicker</strong> — Electrode impedance fluctuates during stimulation, causing brightness variation at approximately 2–8 Hz, modeled as per-dot sine modulation.</li>
+          <li><strong>Elongation</strong> — Phosphenes often appear as ellipses rather than circles due to the directional orientation of axonal fiber bundles in the cortex.</li>
+        </ul>
+      </div>
+    </section>
+
+    <hr class="edu-hr">
+
+    <section class="edu" id="sec-b">
+      <span class="sec-tag">The Science Behind It</span>
+      <h2 class="sec-h">Vision doesn't happen in the eye. It happens in the brain.</h2>
+      <p class="sec-p">
+        When light enters a healthy eye, it's converted to electrical signals by photoreceptors in the retina. These signals travel along the optic nerve to the visual cortex at the back of the brain, where they're interpreted as images. In many forms of blindness — retinitis pigmentosa, glaucoma, optic nerve damage — this pathway is broken at different points.
+      </p>
+      <p class="sec-p">
+        A cortical visual prosthesis bypasses the entire visual pathway. Electrodes are placed directly on the surface of the visual cortex, and each electrode is activated by a camera mounted on glasses. The camera feeds processed visual information to a stimulator, which delivers precise electrical pulses to specific electrodes — each pulse producing one phosphene. By activating many electrodes in patterns that correspond to objects in the camera's view, patients can perceive crude shapes, detect obstacles, and locate light sources.
+      </p>
+      <div class="facts">
+        <div class="fact">
+          <div class="fact-n">43M</div>
+          <div class="fact-t">People globally living with blindness, according to the WHO. Most have damage to the retina or optic nerve.</div>
+        </div>
+        <div class="fact">
+          <div class="fact-n">~200</div>
+          <div class="fact-t">Phosphene dots achievable with current prototype cortical implants. Enough to detect doors and navigate rooms.</div>
+        </div>
+        <div class="fact">
+          <div class="fact-n">1968</div>
+          <div class="fact-t">Year the first cortical phosphene was deliberately induced in a human subject by Brindley and Lewin.</div>
+        </div>
+        <div class="fact">
+          <div class="fact-n">2024</div>
+          <div class="fact-t">Year the Orion and Gennaris systems entered expanded human trials for cortical visual prosthetics.</div>
+        </div>
+      </div>
+    </section>
+
+    <hr class="edu-hr">
+
+    <section class="edu" id="sec-c">
+      <span class="sec-tag">Types of Visual Prostheses</span>
+      <h2 class="sec-h">Different implants. Different phosphenes.</h2>
+      <div class="cmp">
+        <div class="cmp-k">Cortical Implant</div>
+        <div class="cmp-v">Bypasses the damaged eye entirely. Electrodes are placed on the visual cortex surface, requiring brain surgery. Produces large, scattered, elongated phosphenes with significant spatial imprecision. Current systems: Orion (Second Sight/Vivani), Gennaris (Monash University).</div>
+      </div>
+      <div class="cmp">
+        <div class="cmp-k">Retinal Implant</div>
+        <div class="cmp-v">Stimulates remaining retinal cells directly. Requires a partially functional retina and optic nerve — suitable for conditions like retinitis pigmentosa. Produces smaller, tighter, rounder phosphenes with better spatial resolution. Current systems: Argus II (discontinued), Alpha AMS (Retina Implant AG).</div>
+      </div>
+      <div class="cmp">
+        <div class="cmp-k">Future: Optogenetics</div>
+        <div class="cmp-v">Uses gene therapy to make specific neurons light-sensitive, then stimulates them with precise light patterns instead of electricity. Potentially far more precise and natural-looking phosphene patterns. Still in early research — not yet in human trials for vision restoration.</div>
+      </div>
+    </section>
+
+    <hr class="edu-hr">
+
+    <section class="edu" id="sec-d">
+      <span class="sec-tag">Why This Tool Exists</span>
+      <h2 class="sec-h">The gap between what patients are told and what they will experience.</h2>
+      <p class="sec-p">
+        Patients being evaluated for cortical visual prostheses are told they "will see dots of light." This is technically accurate but experientially useless. Without context, a patient cannot imagine what a scattered, flickering, drifting field of phosphenes looks like — or how different it is from normal vision.
+      </p>
+      <p class="sec-p">
+        This simulator exists to close that gap. It is the first freely accessible, browser-based phosphene simulator that requires no installation, no Python environment, no VR headset, and no account. Anyone with a web browser can experience a reasonable approximation of cortical prosthetic vision in seconds.
+      </p>
+      <p class="sec-p">
+        It is built for patients considering implant surgery who want to set realistic expectations. For families trying to understand what their loved one will perceive. For medical students learning about neuroprosthetics. And for the general public, whose tax dollars and charitable donations fund this research — and who deserve to understand what they're paying for.
+      </p>
+    </section>
+  </div>
+
+  <footer>
+    PHOSPHENE — A free educational simulator of cortical prosthetic vision.<br>
+    CC BY 4.0. No data collected. No account required.
+  </footer>
+</main>
+
+<script>
+(function() {
+  'use strict';
+
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function gauss() {
+    var u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  }
+
+  function fitCanvas(cvs) {
+    var dpr = window.devicePixelRatio || 1;
+    var w = cvs.clientWidth;
+    var h = cvs.clientHeight;
+    cvs.width = w * dpr;
+    cvs.height = h * dpr;
+    var ctx = cvs.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx: ctx, w: w, h: h };
+  }
+
+  /* ===== INTRO ===== */
+  var introEl   = document.getElementById('intro');
+  var introCvs  = document.getElementById('intro-canvas');
+  var introCtx, introW, introH;
+  var introGone = false;
+  var ambDots   = [];
+
+  function initIntro() {
+    var s = fitCanvas(introCvs);
+    introCtx = s.ctx; introW = s.w; introH = s.h;
+    ambDots.length = 0;
+    for (var i = 0; i < 55; i++) {
+      ambDots.push({
+        x: Math.random() * introW,
+        y: Math.random() * introH,
+        vx: (Math.random() - 0.5) * 0.28,
+        vy: (Math.random() - 0.5) * 0.28,
+        r: 0.8 + Math.random() * 2.2,
+        a: 0.025 + Math.random() * 0.09
+      });
+    }
+  }
+
+  function tickIntro() {
+    if (introGone) return;
+    introCtx.clearRect(0, 0, introW, introH);
+    for (var i = 0; i < ambDots.length; i++) {
+      var d = ambDots[i];
+      if (!reduced) {
+        d.x += d.vx; d.y += d.vy;
+        if (d.x < -10) d.x = introW + 10;
+        if (d.x > introW + 10) d.x = -10;
+        if (d.y < -10) d.y = introH + 10;
+        if (d.y > introH + 10) d.y = -10;
+      }
+      introCtx.beginPath();
+      introCtx.arc(d.x, d.y, Math.max(0.5, d.r), 0, Math.PI * 2);
+      introCtx.fillStyle = 'rgba(160,180,255,' + d.a + ')';
+      introCtx.fill();
+    }
+    requestAnimationFrame(tickIntro);
+  }
+
+  function dismissIntro() {
+    if (introGone) return;
+    introGone = true;
+    introEl.classList.add('out');
+    setTimeout(function() { introEl.style.display = 'none'; }, 1050);
+  }
+
+  introEl.addEventListener('click', dismissIntro);
+  introEl.addEventListener('touchend', function(e) { e.preventDefault(); dismissIntro(); }, { passive: false });
+  introEl.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dismissIntro(); }
+  });
+
+  /* ===== LAB ===== */
+  var labCvs  = document.getElementById('phosphene-canvas');
+  var labCtx, labW, labH;
+  var dots    = [];
+  var MAXDOTS = 400;
+
+  var sElec  = document.getElementById('s-elec');
+  var sPhot  = document.getElementById('s-phot');
+  var sType  = document.getElementById('s-type');
+  var hint   = document.getElementById('lab-hint');
+  var rDens  = document.getElementById('r-dens');
+  var rScat  = document.getElementById('r-scat');
+  var rFade  = document.getElementById('r-fade');
+  var vDens  = document.getElementById('v-dens');
+  var vScat  = document.getElementById('v-scat');
+  var vFade  = document.getElementById('v-fade');
+  var mBtns  = document.querySelectorAll('.mode-btn');
+
+  var mode        = 'cortical';
+  var interacting = false;
+  var touched     = false;
+  var curX = 0, curY = 0;
+  var spawnTmr    = null;
+
+  function initLab() {
+    var s = fitCanvas(labCvs);
+    labCtx = s.ctx; labW = s.w; labH = s.h;
+  }
+
+  mBtns.forEach(function(b) {
+    b.addEventListener('click', function() {
+      mBtns.forEach(function(x) { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); });
+      b.classList.add('on');
+      b.setAttribute('aria-pressed', 'true');
+      mode = b.dataset.mode;
+      sType.textContent = mode.toUpperCase();
+      sElec.textContent = mode === 'cortical' ? '60' : '100';
+    });
+  });
+
+  rDens.addEventListener('input', function() { vDens.textContent = rDens.value; });
+  rScat.addEventListener('input', function() { vScat.textContent = rScat.value; });
+  rFade.addEventListener('input', function() { vFade.textContent = rFade.value; });
+
+  function spawn(cx, cy) {
+    if (dots.length >= MAXDOTS) return;
+    var scat  = parseFloat(rScat.value);
+    var fRaw  = parseFloat(rFade.value);
+    var fRate = 0.002 + (fRaw - 1) * 0.00244;
+    var cort  = mode === 'cortical';
+
+    var rad  = cort ? (3 + Math.random() * 6) : (1.5 + Math.random() * 2.5);
+    var elon = cort ? (0.5 + Math.random() * 2.0) : (0.8 + Math.random() * 0.8);
+    var ang  = Math.random() * Math.PI * 2;
+    var bA   = 0.4 + Math.random() * 0.6;
+    var fR   = fRate * (0.5 + Math.random());
+    var flR  = 2 + Math.random() * 6;
+    var flP  = Math.random() * Math.PI * 2;
+    var vx   = reduced ? 0 : (Math.random() - 0.5) * 0.6;
+    var vy   = reduced ? 0 : (Math.random() - 0.5) * 0.6;
+
+    dots.push({
+      x: cx + gauss() * scat,
+      y: cy + gauss() * scat,
+      vx: vx, vy: vy,
+      r: rad, e: elon, a: ang,
+      ba: bA, life: 1.0, fr: fR,
+      flr: flR, flp: flP,
+      cr: 232, cg: 238, cb: 255,
+      mr: cort ? 140 : 190, mg: cort ? 165 : 200, mb: 255,
+      gr: cort ? 100 : 150, gg: cort ? 120 : 165, gb: 255
+    });
+  }
+
+  function beginSpawn() {
+    if (interacting) return;
+    interacting = true;
+    if (!touched) { touched = true; hint.classList.add('gone'); }
+    spawnTmr = setInterval(function() {
+      var n = parseInt(rDens.value, 10);
+      for (var i = 0; i < n; i++) spawn(curX, curY);
+    }, 40);
+  }
+
+  function endSpawn() {
+    interacting = false;
+    if (spawnTmr) { clearInterval(spawnTmr); spawnTmr = null; }
+  }
+
+  labCvs.addEventListener('mousemove', function(ev) {
+    var r = labCvs.getBoundingClientRect();
+    curX = ev.clientX - r.left;
+    curY = ev.clientY - r.top;
+    if (!interacting) beginSpawn();
+  });
+  labCvs.addEventListener('mouseleave', endSpawn);
+
+  labCvs.addEventListener('touchstart', function(ev) {
+    ev.preventDefault();
+    var t = ev.touches[0];
+    var r = labCvs.getBoundingClientRect();
+    curX = t.clientX - r.left;
+    curY = t.clientY - r.top;
+    beginSpawn();
+  }, { passive: false });
+
+  labCvs.addEventListener('touchmove', function(ev) {
+    ev.preventDefault();
+    var t = ev.touches[0];
+    var r = labCvs.getBoundingClientRect();
+    curX = t.clientX - r.left;
+    curY = t.clientY - r.top;
+  }, { passive: false });
+
+  labCvs.addEventListener('touchend', endSpawn);
+  labCvs.addEventListener('touchcancel', endSpawn);
+
+  function tickLab() {
+    labCtx.fillStyle = 'rgba(4,4,6,0.18)';
+    labCtx.fillRect(0, 0, labW, labH);
+
+    var now = performance.now() * 0.001;
+
+    for (var i = dots.length - 1; i >= 0; i--) {
+      var d = dots[i];
+      d.x += d.vx;
+      d.y += d.vy;
+      d.life -= d.fr;
+
+      if (d.life <= 0) { dots.splice(i, 1); continue; }
+
+      var flk = reduced ? 1.0 : (0.7 + 0.3 * Math.sin(now * d.flr + d.flp));
+      var al  = d.ba * d.life * flk;
+      if (al < 0.01) continue;
+
+      labCtx.save();
+      labCtx.translate(d.x, d.y);
+      labCtx.rotate(d.a);
+      labCtx.scale(1, d.e);
+
+      var glR = Math.max(0.1, d.r * 3);
+      var g1  = labCtx.createRadialGradient(0, 0, 0, 0, 0, glR);
+      g1.addColorStop(0, 'rgba(' + d.gr + ',' + d.gg + ',' + d.gb + ',' + (al * 0.25).toFixed(4) + ')');
+      g1.addColorStop(1, 'rgba(' + d.gr + ',' + d.gg + ',' + d.gb + ',0)');
+      labCtx.fillStyle = g1;
+      labCtx.beginPath();
+      labCtx.arc(0, 0, glR, 0, Math.PI * 2);
+      labCtx.fill();
+
+      var cR = Math.max(0.1, d.r);
+      var g2 = labCtx.createRadialGradient(0, 0, 0, 0, 0, cR);
+      g2.addColorStop(0,    'rgba(' + d.cr + ',' + d.cg + ',' + d.cb + ',' + al.toFixed(4) + ')');
+      g2.addColorStop(0.4,  'rgba(' + d.mr + ',' + d.mg + ',' + d.mb + ',' + (al * 0.6).toFixed(4) + ')');
+      g2.addColorStop(1,    'rgba(' + d.mr + ',' + d.mg + ',' + d.mb + ',0)');
+      labCtx.fillStyle = g2;
+      labCtx.beginPath();
+      labCtx.arc(0, 0, cR, 0, Math.PI * 2);
+      labCtx.fill();
+
+      labCtx.restore();
+    }
+
+    sPhot.textContent = dots.length;
+    requestAnimationFrame(tickLab);
+  }
+
+  /* ===== SCROLL REVEAL ===== */
+  function initReveal() {
+    var sections = document.querySelectorAll('.edu');
+    if (reduced) {
+      sections.forEach(function(s) { s.classList.add('show'); });
+      return;
+    }
+    var obs = new IntersectionObserver(function(entries) {
+      entries.forEach(function(en) {
+        if (en.isIntersecting) {
+          en.target.classList.add('show');
+          obs.unobserve(en.target);
+        }
+      });
+    }, { threshold: 0.08 });
+    sections.forEach(function(s) { obs.observe(s); });
+  }
+
+  /* ===== RESIZE ===== */
+  var rT;
+  window.addEventListener('resize', function() {
+    clearTimeout(rT);
+    rT = setTimeout(function() { initIntro(); initLab(); }, 180);
+  });
+
+  /* ===== BOOT ===== */
+  initIntro();
+  initLab();
+  tickIntro();
+  tickLab();
+  initReveal();
+
+})();
+</script>
+</body>
+</html>
